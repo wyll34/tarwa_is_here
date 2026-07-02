@@ -19,10 +19,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,7 +114,12 @@ fun AnalyticsScreen(
                             Spacer(modifier = Modifier.height(24.dp))
                         }
                         
+                        items(uiState.expensesByCategory) { expense ->
+                            CategoryExpenseRow(expense)
+                        }
+                        
                         item {
+                            Spacer(modifier = Modifier.height(24.dp))
                             Text(
                                 "Spending Trend",
                                 style = MaterialTheme.typography.titleMedium,
@@ -117,13 +129,9 @@ fun AnalyticsScreen(
                             
                             TrendGraph(
                                 dataPoints = uiState.trendDataPoints,
-                                modifier = Modifier.fillMaxWidth().height(160.dp)
+                                modifier = Modifier.fillMaxWidth().height(220.dp) // Taller to fit text labels
                             )
                             Spacer(modifier = Modifier.height(24.dp))
-                        }
-                        
-                        items(uiState.expensesByCategory) { expense ->
-                            CategoryExpenseRow(expense)
                         }
                     }
                 }
@@ -142,9 +150,14 @@ fun TrendGraph(dataPoints: List<DailyExpensePoint>, modifier: Modifier = Modifie
     }
 
     val color = MaterialTheme.colorScheme.primary
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gradientColors = listOf(color.copy(alpha = 0.3f), Color.Transparent)
+    
+    val textMeasurer = rememberTextMeasurer()
+    val currencyFormat = NumberFormat.getCurrencyInstance(Locale("en", "MA"))
+    val dateFormat = SimpleDateFormat("MMM dd", Locale.getDefault())
 
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)) {
         val path = androidx.compose.ui.graphics.Path()
         val width = size.width
         val height = size.height
@@ -197,6 +210,43 @@ fun TrendGraph(dataPoints: List<DailyExpensePoint>, modifier: Modifier = Modifie
             path = fillPath,
             brush = androidx.compose.ui.graphics.Brush.verticalGradient(gradientColors)
         )
+        
+        // Draw points and labels
+        points.forEachIndexed { index, point ->
+            val actualIndex = if (dataPoints.size == 1) 0 else index
+            
+            // Draw dot on the line
+            drawCircle(color = color, radius = 5.dp.toPx(), center = point)
+            drawCircle(color = Color.White, radius = 3.dp.toPx(), center = point)
+            
+            // Format text
+            val amountStr = currencyFormat.format(dataPoints[actualIndex].amount)
+            val dateStr = dateFormat.format(Date(dataPoints[actualIndex].date))
+            
+            val textLayoutResult = textMeasurer.measure(
+                text = "$amountStr\n$dateStr",
+                style = TextStyle(
+                    color = textColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            )
+            
+            val textX = point.x - (textLayoutResult.size.width / 2)
+            var textY = point.y - textLayoutResult.size.height - 8.dp.toPx()
+            
+            // Prevent text from clipping out the top of the canvas
+            if (textY < 0) {
+                textY = point.y + 12.dp.toPx()
+            }
+            
+            drawText(
+                textLayoutResult = textLayoutResult,
+                color = textColor,
+                topLeft = Offset(textX, textY)
+            )
+        }
     }
 }
 
